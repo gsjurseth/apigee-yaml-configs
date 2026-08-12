@@ -117,20 +117,6 @@ cd llm-routing/     # or rest-basics/, auth/, mcp-tools/
 ./build.sh          # compiles YAML -> bundle zips in /tmp
 ./deploy.sh         # imports + deploys to Apigee (idempotent)
 ```
-
-## Auth pitfall (important for corp workstations)
-
-`gcloud auth print-access-token` returns a Google-internal token that
-Apigee's public API rejects with `ACCESS_TOKEN_TYPE_UNSUPPORTED`. Use
-`gcloud auth application-default print-access-token` instead — it
-returns a proper OAuth 2.0 token that Apigee accepts.
-
-Additionally, `gcloud beta apigee apis import` and related commands
-sometimes fail even with `use_application_default_credentials = true`
-set in gcloud config. All `deploy.sh` scripts in this repo bypass
-gcloud and hit the REST API directly with the ADC token, so they work
-reliably.
-
 ## Compatibility
 
 - Apigee X: verified
