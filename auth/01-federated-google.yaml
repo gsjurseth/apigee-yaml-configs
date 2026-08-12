@@ -1,0 +1,25 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: auth-01-federated-google
+description: >
+  Federated JWT verification -- Google Identity variant. Accepts
+  Google-issued ID tokens (from Google Sign-In, service accounts,
+  or gcloud OAuth flows).
+
+  Try (replace AUDIENCE below with your own OAuth client ID):
+    TOKEN=$(gcloud auth print-identity-token)
+    curl -H "Authorization: Bearer $TOKEN" \
+      "https://${APIGEE_HOSTNAME}/v1/auth-google/get"
+
+features:
+  - auth-base.yaml
+  - federated-jwt.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/auth-google
+  - name: ISSUER
+    default: https://accounts.google.com
+  - name: JWKS_URI
+    default: https://www.googleapis.com/oauth2/v3/certs
+  - name: AUDIENCE
+    default: your-oauth-client-id.apps.googleusercontent.com

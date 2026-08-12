@@ -1,0 +1,16 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: rest-01-hello-echo
+description: >
+  Stage 1 -- minimal REST proxy. Forwards any incoming request to
+  https://httpbin.org, which echoes back the request as JSON. Useful
+  for demonstrating that the proxy is receiving traffic and forwarding
+  it. No auth, no policies, no transformation.
+
+  Try:
+    curl "https://${APIGEE_HOSTNAME}/v1/hello/get?foo=bar"
+    curl -X POST "https://${APIGEE_HOSTNAME}/v1/hello/post" \
+      -H "Content-Type: application/json" -d '{"hello":"world"}'
+features:
+  - rest-base.yaml
+  - target-httpbin.yaml

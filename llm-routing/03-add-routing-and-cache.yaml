@@ -1,0 +1,47 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: aft-demo-03-add-routing-and-cache
+description: >
+  Stage 3 -- add routing and semantic cache. Delta from Stage 2:
+  three new features. `target-openai-gpt.yaml` adds the OpenAI target
+  and KVM bearer-token auth. `llm-routing.yaml` replaces the
+  ProxyEndpoint's route rules with a model-prefix switch
+  (gpt-*/openai-* -> openai-target; else -> gemini-target).
+  `llm-semantic-cache.yaml` attaches SemanticCacheLookup on
+  PreFlow.Request and SemanticCachePopulate on PostFlow.Response.
+  This template compiles + deploys cleanly with
+  `gcloud beta apigee apis import --from-template`. Fallback is
+  added in Stage 4.
+features:
+  - llm-base.yaml
+  - llm-openai-format.yaml
+  - target-vertex-gemini.yaml
+  - llm-model-armor.yaml
+  - target-openai-gpt.yaml
+  - llm-routing.yaml
+  - llm-semantic-cache.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/chat/completions-stage3
+  - name: MA_TEMPLATE_PATH
+    default: projects/{organization.name}/locations/us-central1/templates/apigee-aft-demo-ma
+  - name: EMBEDDINGS_LOCATION
+    default: us-central1
+  - name: EMBEDDINGS_MODEL
+    default: text-embedding-005
+  - name: THRESHOLD
+    default: "0.9"
+  - name: TTL_SECONDS
+    default: "3600"
+  # Vertex Vector Search IDs -- populated for the geirs-spaces-demo
+  # deployment. If you redeploy elsewhere, override these.
+  - name: VECTOR_INDEX_ID
+    default: "4695642527301107712"
+  - name: VECTOR_INDEX_ENDPOINT_ID
+    default: "7837734498182627328"
+  - name: VECTOR_INDEX_ENDPOINT_SUBDOMAIN
+    default: "858999216"
+  - name: PROJECT_NUMBER
+    default: "229602924955"
+  - name: DEPLOYED_INDEX_ID
+    default: aft_demo_cache_v1

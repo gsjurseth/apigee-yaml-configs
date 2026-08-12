@@ -1,0 +1,87 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: mcp-parsepayload
+type: feature
+description: >
+  Attaches the Apigee ParsePayload policy to the request PreFlow.
+  Extracts JSON-RPC operation identifiers from the MCP message body
+  into flow variables:
+
+    parsepayload.mcp-parsepayload-PP-ParseMcpRequest.operation
+      -> "tools/list" or "tools/call/{tool_name}"
+    parsepayload.mcp-parsepayload-PP-ParseMcpRequest.json-rpc.request.method
+      -> "tools/call", "tools/list", "initialize", ...
+    parsepayload.mcp-parsepayload-PP-ParseMcpRequest.json-rpc.request.params.name
+      -> Tool name (for tools/call requests)
+    parsepayload.mcp-parsepayload-PP-ParseMcpRequest.json-rpc.request.id
+      -> JSON-RPC request id
+
+  Also adds a diagnostic PostFlow that promotes the extracted
+  operation into a response header (`X-MCP-Operation`) so callers can
+  see what the proxy matched without needing a Trace session.
+
+  Downstream features (authentication, quota, tools/list filtering)
+  read the operation flow variable to make policy decisions.
+
+defaultEndpoint:
+  name: default
+  flows:
+    - name: PreFlow
+      mode: Request
+      steps:
+        - name: PP-ParseMcpRequest
+    - name: PostFlow
+      mode: Response
+      steps:
+        - name: AM-EchoOperationHeader
+
+policies:
+  - name: PP-ParseMcpRequest
+    type: ParsePayload
+    content:
+      ParsePayload:
+        metadata:
+          name: PP-ParseMcpRequest
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: PP-ParseMcpRequest
+        Source:
+          _text: request
+        # Only JSON-RPC-2.0 is supported today.
+        PayloadType:
+          _text: JSON-RPC-2.0
+        # MCP protocol tells the policy where to find `method` and
+        # `params.name` in the payload. AP2 is also supported.
+        Protocol:
+          _text: MCP
+
+  - name: AM-EchoOperationHeader
+    type: AssignMessage
+    content:
+      AssignMessage:
+        metadata:
+          name: AM-EchoOperationHeader
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: AM-EchoOperationHeader
+        AssignTo:
+          metadata:
+            createNew: "false"
+            transport: http
+            type: response
+        Set:
+          Headers:
+            Header:
+              # Note the AFT namespacing: the deployed policy name is
+              # mcp-parsepayload-PP-ParseMcpRequest, so the runtime
+              # variables are prefixed accordingly.
+              - metadata:
+                  name: X-MCP-Operation
+                _text: "{parsepayload.mcp-parsepayload-PP-ParseMcpRequest.operation}"
+              - metadata:
+                  name: X-MCP-Method
+                _text: "{parsepayload.mcp-parsepayload-PP-ParseMcpRequest.json-rpc.request.method}"
+              - metadata:
+                  name: X-MCP-Tool-Name
+                _text: "{parsepayload.mcp-parsepayload-PP-ParseMcpRequest.json-rpc.request.params.name}"
+        IgnoreUnresolvedVariables: "true"

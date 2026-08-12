@@ -1,0 +1,29 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: auth-02-federated-entra
+description: >
+  Federated JWT verification -- Microsoft Entra (Azure AD) variant.
+  Accepts access tokens from Entra's v2.0 endpoint.
+
+  Replace {TENANT_ID} with your Entra tenant GUID, and AUDIENCE with
+  either your API app registration's application (client) ID or its
+  Application ID URI (api://...).
+
+  Try:
+    TOKEN=$(az account get-access-token --resource api://your-app \
+      | jq -r .accessToken)
+    curl -H "Authorization: Bearer $TOKEN" \
+      "https://${APIGEE_HOSTNAME}/v1/auth-entra/get"
+
+features:
+  - auth-base.yaml
+  - federated-jwt.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/auth-entra
+  - name: ISSUER
+    default: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0
+  - name: JWKS_URI
+    default: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/discovery/v2.0/keys
+  - name: AUDIENCE
+    default: api://your-app-id-uri

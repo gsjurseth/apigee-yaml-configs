@@ -1,0 +1,44 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: mcp-base
+type: feature
+description: >
+  Base skeleton for an MCP-over-HTTP proxy. MCP clients POST
+  JSON-RPC 2.0 messages to a single URL; the server responds either
+  with a direct JSON body or, for SSE-enabled clients, keeps the
+  connection open and streams events.
+
+  This base:
+    * Binds the proxy to `{BASE_PATH}` (default /mcp).
+    * Points at a customer-defined MCP tool backend via `{MCP_BACKEND_URL}`.
+      For local testing this defaults to a public JSON-RPC echo server
+      (mockmcp.example.com is a placeholder -- override for real backends).
+
+parameters:
+  - name: BASE_PATH
+    displayName: Proxy base path
+    description: >
+      Base path. Apigee MCP hosted proxies traditionally use /mcp;
+      keep that convention for MCP-client compatibility (VS Code,
+      Claude Desktop, etc. hardcode this path in some flows).
+    default: /mcp
+  - name: MCP_BACKEND_URL
+    displayName: Upstream MCP tool implementation
+    description: >
+      Backend that actually implements the tools. In production this
+      is your tool service (Python FastMCP server, Node MCP SDK, or
+      an Apigee-hosted OpenAPI-shim). For the demo we point at
+      postman-echo which will echo back the JSON-RPC request as JSON
+      so you can see what ParsePayload extracted.
+    default: https://postman-echo.com/post
+
+endpoints:
+  - name: default
+    basePath: "{BASE_PATH}"
+    routes:
+      - name: primary
+        target: mcp-backend
+
+targets:
+  - name: mcp-backend
+    url: "{MCP_BACKEND_URL}"

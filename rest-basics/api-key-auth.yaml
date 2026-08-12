@@ -1,0 +1,34 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: api-key-auth
+type: feature
+description: >
+  Verifies an API key from the `x-api-key` request header against a
+  registered Apigee developer app. Blocks unauthenticated requests
+  with 401 (Apigee's default fault).
+
+  Requires: an Apigee developer + app + API product linked to this
+  proxy must exist. See:
+    https://cloud.google.com/apigee/docs/api-platform/publish/creating-apps-surface-your-api
+
+defaultEndpoint:
+  name: default
+  flows:
+    - name: PreFlow
+      mode: Request
+      steps:
+        - name: VAK-VerifyApiKey
+
+policies:
+  - name: VAK-VerifyApiKey
+    type: VerifyAPIKey
+    content:
+      VerifyAPIKey:
+        metadata:
+          name: VAK-VerifyApiKey
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: VAK-VerifyApiKey
+        APIKey:
+          metadata:
+            ref: request.header.x-api-key

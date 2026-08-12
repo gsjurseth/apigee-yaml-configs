@@ -1,0 +1,38 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: mcp-03-with-prm
+description: >
+  Stage 3 -- Full stage 2 + Protected Resource Metadata (RFC 9728)
+  discovery endpoint. Adds:
+
+    GET /mcp-v3/.well-known/oauth-protected-resource
+      -> returns a JSON document describing which OAuth 2.1
+         authorization server MCP clients should use to obtain
+         access tokens.
+
+  MCP clients (VS Code, Claude Desktop, mcp-inspector) hit this
+  endpoint on receipt of a 401 with a WWW-Authenticate header, per
+  the MCP authorization spec. Configured entirely by parameters so
+  the same template works for Google, Entra, Okta, Auth0, or any
+  custom OIDC AS.
+
+  Try:
+    # PRM discovery (no auth required)
+    curl -s "https://${APIGEE_HOSTNAME}/mcp-v3/.well-known/oauth-protected-resource" \
+      | python3 -m json.tool
+
+  Expected: JSON body listing resource + authorization_servers +
+  scopes_supported + bearer_methods_supported.
+
+features:
+  - mcp-base.yaml
+  - mcp-parsepayload.yaml
+  - mcp-payloadops-auth.yaml
+  - mcp-prm.yaml
+parameters:
+  - name: BASE_PATH
+    default: /mcp-v3
+  - name: RESOURCE_URI
+    default: https://your-apigee-host.example.com/mcp-v3
+  - name: AUTHORIZATION_SERVER_URL
+    default: https://accounts.google.com

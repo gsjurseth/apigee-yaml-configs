@@ -1,0 +1,23 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: rest-base
+type: feature
+description: >
+  Base skeleton for simple REST proxies. Declares the `default`
+  ProxyEndpoint bound to `{BASE_PATH}` with a single RouteRule to
+  `httpbin-target`. Uses the `endpoints:` (not `defaultEndpoint:`)
+  shape so downstream features can merge additional flows into the
+  ProxyEndpoint via `defaultEndpoint:` blocks.
+
+parameters:
+  - name: BASE_PATH
+    displayName: Proxy base path
+    description: Base path this proxy is bound to on the runtime endpoint.
+    default: /v1/hello
+
+endpoints:
+  - name: default
+    basePath: "{BASE_PATH}"
+    routes:
+      - name: primary
+        target: httpbin-target

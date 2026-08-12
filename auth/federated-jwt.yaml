@@ -1,0 +1,179 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: federated-jwt
+type: feature
+description: >
+  Pluggable JWT verifier. Validates a bearer access token from any
+  OIDC-compliant identity provider (Microsoft Entra, Okta, Auth0,
+  Google Identity, Ping, Cognito, etc.) by:
+
+    1. Extracting the token from the `Authorization: Bearer ...`
+       request header.
+    2. Verifying the signature against the IdP's JWKS (JSON Web Key
+       Set), which Apigee fetches from `{JWKS_URI}` and caches.
+    3. Enforcing `iss` (issuer) and `aud` (audience) claims match
+       `{ISSUER}` and `{AUDIENCE}`.
+    4. On success, promoting the token's `sub` and `scope` claims
+       into request headers so downstream services can consume them
+       without re-parsing the JWT.
+
+  Configured entirely by template parameters -- swap IdPs by
+  overriding ISSUER, JWKS_URI, and AUDIENCE. No code changes needed.
+
+  Common IdP settings (as of 2026):
+
+    * Microsoft Entra (v2 endpoint):
+        ISSUER:   https://login.microsoftonline.com/{tenant-id}/v2.0
+        JWKS_URI: https://login.microsoftonline.com/{tenant-id}/discovery/v2.0/keys
+        AUDIENCE: <api-app-registration-client-id> or api://<app-id-uri>
+
+    * Okta:
+        ISSUER:   https://<okta-domain>/oauth2/default
+        JWKS_URI: https://<okta-domain>/oauth2/default/v1/keys
+        AUDIENCE: api://default    (or a custom audience)
+
+    * Auth0:
+        ISSUER:   https://<tenant>.auth0.com/
+        JWKS_URI: https://<tenant>.auth0.com/.well-known/jwks.json
+        AUDIENCE: <your-api-identifier>
+
+    * Google (ID tokens):
+        ISSUER:   https://accounts.google.com
+        JWKS_URI: https://www.googleapis.com/oauth2/v3/certs
+        AUDIENCE: <your-oauth-client-id>.apps.googleusercontent.com
+
+    * AWS Cognito:
+        ISSUER:   https://cognito-idp.<region>.amazonaws.com/<pool-id>
+        JWKS_URI: https://cognito-idp.<region>.amazonaws.com/<pool-id>/.well-known/jwks.json
+        AUDIENCE: <app-client-id>
+
+  Requires: any IdP that publishes its JWKS at a public URL and
+  signs access tokens with RS256 (the OIDC default).
+
+parameters:
+  - name: ISSUER
+    displayName: JWT issuer claim (iss)
+    description: >
+      Expected value of the `iss` claim in the incoming JWT. Must match
+      what the IdP puts in the token exactly (including trailing slash
+      if the IdP includes one -- Auth0 does, Entra does not).
+    default: https://accounts.google.com
+  - name: JWKS_URI
+    displayName: JWKS URL for signature verification
+    description: >
+      Public URL of the IdP's JSON Web Key Set. Apigee fetches this
+      and caches the keys; rotation is handled automatically by kid
+      matching. Discover via the IdP's OIDC discovery document at
+      `{ISSUER}/.well-known/openid-configuration`.
+    default: https://www.googleapis.com/oauth2/v3/certs
+  - name: AUDIENCE
+    displayName: Expected aud claim
+    description: >
+      Expected value of the `aud` claim -- your API's identifier as
+      registered with the IdP.
+    default: your-oauth-client-id.apps.googleusercontent.com
+
+defaultEndpoint:
+  name: default
+  flows:
+    - name: PreFlow
+      mode: Request
+      steps:
+        - name: EV-ExtractBearer
+        - name: JWT-VerifyAccessToken
+        - name: AM-PromoteClaims
+
+policies:
+  # Extract the token from `Authorization: Bearer <jwt>` into
+  # `request.token`. VerifyJWT can then read it from a normal flow
+  # variable. Apigee has no built-in "extract Bearer" syntax the way
+  # it does for Basic auth, so we do the split ourselves with a
+  # regex header extraction.
+  - name: EV-ExtractBearer
+    type: ExtractVariables
+    content:
+      ExtractVariables:
+        metadata:
+          name: EV-ExtractBearer
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: EV-ExtractBearer
+        Source:
+          _text: request
+        Header:
+          metadata:
+            name: Authorization
+          Pattern:
+            metadata:
+              ignoreCase: "true"
+            _text: "Bearer {token}"
+        # Store into a private.* variable -- Apigee blocks writes to
+        # request.* from ExtractVariables. `private.` variables are
+        # not visible in Trace payloads and don't leak to targets.
+        VariablePrefix: private
+        IgnoreUnresolvedVariables: "false"
+
+  - name: JWT-VerifyAccessToken
+    type: VerifyJWT
+    content:
+      VerifyJWT:
+        metadata:
+          name: JWT-VerifyAccessToken
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: JWT-VerifyAccessToken
+        Algorithm:
+          _text: "RS256"
+        # The token was extracted into private.token by EV-ExtractBearer.
+        Source:
+          _text: "private.token"
+        # Cache the JWKS to avoid a network round-trip per request.
+        # Apigee refreshes the keys when a token's kid isn't in the
+        # cache (handles rotation without config changes).
+        PublicKey:
+          JWKS:
+            metadata:
+              uri: "{JWKS_URI}"
+        Issuer:
+          _text: "{ISSUER}"
+        Audience:
+          _text: "{AUDIENCE}"
+        # Store the decoded token payload so downstream steps can
+        # read jwt.JWT-VerifyAccessToken.claim.<name>.
+        IgnoreUnresolvedVariables: "false"
+
+  - name: AM-PromoteClaims
+    type: AssignMessage
+    content:
+      AssignMessage:
+        metadata:
+          name: AM-PromoteClaims
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: AM-PromoteClaims
+        AssignTo:
+          metadata:
+            createNew: "false"
+            transport: http
+            type: request
+        Set:
+          Headers:
+            Header:
+              # Promote the standard OIDC identity claims. The exact
+              # variable names depend on the VerifyJWT policy name --
+              # Apigee namespaces them as jwt.<policy>.decoded.claim.
+              # AFT namespacing rewrites the policy name to
+              # federated-jwt-JWT-VerifyAccessToken.
+              - metadata:
+                  name: X-Auth-Subject
+                _text: "{jwt.federated-jwt-JWT-VerifyAccessToken.decoded.claim.sub}"
+              - metadata:
+                  name: X-Auth-Issuer
+                _text: "{jwt.federated-jwt-JWT-VerifyAccessToken.decoded.claim.iss}"
+              - metadata:
+                  name: X-Auth-Scope
+                _text: "{jwt.federated-jwt-JWT-VerifyAccessToken.decoded.claim.scope}"
+              - metadata:
+                  name: X-Auth-Email
+                _text: "{jwt.federated-jwt-JWT-VerifyAccessToken.decoded.claim.email}"
+        IgnoreUnresolvedVariables: "true"

@@ -1,0 +1,27 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: auth-04-federated-auth0
+description: >
+  Federated JWT verification -- Auth0 variant.
+
+  Auth0's issuer includes a trailing slash -- match it exactly. The
+  audience is the "API Identifier" configured under Applications >
+  APIs in the Auth0 dashboard.
+
+  Try:
+    TOKEN=<obtain from Auth0 via any grant>
+    curl -H "Authorization: Bearer $TOKEN" \
+      "https://${APIGEE_HOSTNAME}/v1/auth-auth0/get"
+
+features:
+  - auth-base.yaml
+  - federated-jwt.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/auth-auth0
+  - name: ISSUER
+    default: https://your-tenant.auth0.com/
+  - name: JWKS_URI
+    default: https://your-tenant.auth0.com/.well-known/jwks.json
+  - name: AUDIENCE
+    default: https://your-api-identifier.example.com

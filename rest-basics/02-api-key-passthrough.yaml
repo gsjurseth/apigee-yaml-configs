@@ -1,0 +1,22 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: rest-02-api-key-passthrough
+description: >
+  Stage 2 -- adds API key verification. Requests without a valid
+  `x-api-key` header get a 401. Valid requests pass through to
+  httpbin unchanged. Two lines of delta from stage 1.
+
+  Try (both should fail with 401):
+    curl "https://${APIGEE_HOSTNAME}/v1/hello-authn/get"
+    curl -H "x-api-key: not-real" "https://${APIGEE_HOSTNAME}/v1/hello-authn/get"
+
+  Try with a real key from a developer app:
+    curl -H "x-api-key: ${API_KEY}" \
+      "https://${APIGEE_HOSTNAME}/v1/hello-authn/get"
+features:
+  - rest-base.yaml
+  - target-httpbin.yaml
+  - api-key-auth.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/hello-authn

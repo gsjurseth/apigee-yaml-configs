@@ -1,0 +1,30 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: auth-07-oidc-linkedin
+description: >
+  Interactive OIDC login flow -- LinkedIn variant. LinkedIn is
+  properly OIDC-compliant since 2023 (Sign In with LinkedIn using
+  OpenID Connect).
+
+  Setup:
+    1. Create an app at https://www.linkedin.com/developers/apps
+    2. Add the "Sign In with LinkedIn using OpenID Connect"
+       product to the app.
+    3. Set the authorized redirect URL to:
+         https://<APIGEE_HOSTNAME>/v1/oidc-linkedin/callback
+    4. Store the client secret in Apigee KVM `oidc-credentials`.
+
+features:
+  - auth-base.yaml
+  - oidc-login.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/oidc-linkedin
+  - name: CLIENT_ID
+    default: your-linkedin-client-id
+  - name: AUTH_ENDPOINT
+    default: https://www.linkedin.com/oauth/v2/authorization
+  - name: TOKEN_ENDPOINT
+    default: https://www.linkedin.com/oauth/v2/accessToken
+  - name: SCOPES
+    default: openid+profile+email

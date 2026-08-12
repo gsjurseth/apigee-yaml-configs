@@ -1,0 +1,96 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: quota
+type: feature
+description: >
+  Per-client rate limiting via Apigee Quota. Counts requests against
+  an identifier (defaults to `client_ip` for demos; use `client_id`
+  or `apiproduct.name` in production with API key auth).
+
+  Returns HTTP 429 with a JSON body when the quota is exceeded.
+  Response headers `X-RateLimit-Remaining` and `X-RateLimit-Reset`
+  give clients feedback (make sure to expose these via CORS if
+  browsers need them).
+
+parameters:
+  - name: QUOTA_LIMIT
+    displayName: Requests allowed per interval
+    default: "60"
+  - name: QUOTA_INTERVAL
+    displayName: Interval count
+    default: "1"
+  - name: QUOTA_TIME_UNIT
+    displayName: minute, hour, day, month
+    default: minute
+  - name: QUOTA_IDENTIFIER
+    displayName: Variable that identifies the quota bucket
+    description: >
+      Reference expression for the bucket key. `client_ip` is naive
+      but works without auth. Prefer `client_id` when API key auth is
+      in place, or `apiproxy.name` for a global proxy quota.
+    default: client_ip
+
+defaultEndpoint:
+  name: default
+  flows:
+    - name: PreFlow
+      mode: Request
+      steps:
+        - name: Q-EnforceQuota
+    - name: PostFlow
+      mode: Response
+      steps:
+        - name: AM-AddQuotaHeaders
+
+policies:
+  - name: Q-EnforceQuota
+    type: Quota
+    content:
+      Quota:
+        metadata:
+          name: Q-EnforceQuota
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: Q-EnforceQuota
+        Allow:
+          metadata:
+            count: "{QUOTA_LIMIT}"
+        Interval:
+          _text: "{QUOTA_INTERVAL}"
+        TimeUnit:
+          _text: "{QUOTA_TIME_UNIT}"
+        Identifier:
+          metadata:
+            ref: "{QUOTA_IDENTIFIER}"
+        Distributed:
+          _text: "true"
+        Synchronous:
+          _text: "true"
+
+  - name: AM-AddQuotaHeaders
+    type: AssignMessage
+    content:
+      AssignMessage:
+        metadata:
+          name: AM-AddQuotaHeaders
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: AM-AddQuotaHeaders
+        AssignTo:
+          metadata:
+            createNew: "false"
+            transport: http
+            type: response
+        Set:
+          Headers:
+            Header:
+              - metadata:
+                  name: X-RateLimit-Limit
+                _text: "{QUOTA_LIMIT}"
+              # NOTE: ratelimit.<policy>.available.count is documented as
+              # the "remaining calls" variable but its exact name depends
+              # on the AFT namespacing and the Apigee runtime version.
+              # Left out of the demo to avoid runtime failures; add it
+              # once you've confirmed the variable name in your env via
+              # a Trace session.
+        IgnoreUnresolvedVariables: "true"

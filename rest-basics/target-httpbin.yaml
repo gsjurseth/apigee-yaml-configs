@@ -1,0 +1,23 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: target-httpbin
+type: feature
+description: >
+  Public request-echo target -- useful for demos because it echoes
+  back request headers, body, and method as JSON. No auth needed.
+
+  Uses postman-echo.com by default (more reliable than httpbin.org,
+  which has been intermittently offline). Both accept the same paths:
+  /get, /post, /put, /delete, /headers, /status/{code}, etc.
+
+parameters:
+  - name: ECHO_URL
+    displayName: Public echo service base URL
+    description: >
+      Base URL of the echo target. Defaults to postman-echo.com. Set
+      to https://httpbin.org if you specifically want that service.
+    default: https://postman-echo.com
+
+targets:
+  - name: httpbin-target
+    url: "{ECHO_URL}"

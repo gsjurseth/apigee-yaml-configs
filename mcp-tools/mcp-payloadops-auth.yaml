@@ -1,0 +1,124 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: mcp-payloadops-auth
+type: feature
+description: >
+  Authentication + per-tool authorization + per-tool quota using the
+  Apigee PayloadOperations feature.
+
+  The pipeline is:
+    1. ParsePayload (from mcp-parsepayload.yaml) extracts the
+       operation string (e.g. tools/call/get_weather).
+    2. VerifyAPIKey authenticates the caller AND checks that the
+       extracted operation is registered in the caller's API
+       Product's `payloadOperationGroup.operationConfigs`. If not,
+       Apigee returns 401 automatically.
+    3. Quota enforces the per-operation rate limit declared for that
+       tool in the API Product (via <UseQuotaConfigInAPIProduct>).
+    4. For `tools/list` requests, the runtime AUTOMATICALLY filters
+       the response body to include only the tools registered in the
+       caller's API Product. No custom policy needed -- the
+       McpToolsFilterExecution step runs in the response flow.
+
+  Requires an API Product on this proxy with `payloadOperationGroup`
+  populated. Example product config:
+
+    {
+      "name": "weather-tools",
+      "apiResources": [],
+      "proxies": ["mcp-02-payloadops-and-quota"],
+      "payloadOperationGroup": {
+        "operationConfigs": [
+          {
+            "apiSource": "mcp-02-payloadops-and-quota",
+            "operations": [
+              { "operation": "tools/list" }
+            ],
+            "quota": { "limit": "300", "interval": "1", "timeUnit": "minute" }
+          },
+          {
+            "apiSource": "mcp-02-payloadops-and-quota",
+            "operations": [
+              { "operation": "tools/call/get_weather" }
+            ],
+            "quota": { "limit": "1000", "interval": "1", "timeUnit": "minute" }
+          },
+          {
+            "apiSource": "mcp-02-payloadops-and-quota",
+            "operations": [
+              { "operation": "tools/call/forecast_weather" }
+            ],
+            "quota": { "limit": "10", "interval": "1", "timeUnit": "minute" }
+          }
+        ]
+      }
+    }
+
+  Provision the product + a developer + an app with API key using
+  the create-api-product.sh helper in this directory.
+
+  IMPORTANT: policy ordering matters. ParsePayload MUST run before
+  VerifyAPIKey (so the operation variable is populated), and
+  VerifyAPIKey MUST run before Quota (so the operation match on the
+  API Product has resolved).
+
+defaultEndpoint:
+  name: default
+  flows:
+    - name: PreFlow
+      mode: Request
+      steps:
+        # Order matters:
+        #  1. PP-ParseMcpRequest (comes from mcp-parsepayload.yaml
+        #     and is merged in via defaultEndpoint) -- extracts op.
+        #  2. VAK-VerifyApiKeyForOperation -- authn + operation
+        #     matching against the API Product.
+        #  3. Q-EnforcePerOperationQuota -- reads quota config from
+        #     the matched operationConfig in the API Product.
+        #
+        # Skip auth + quota for the RFC 9728 PRM discovery endpoint
+        # -- clients MUST be able to fetch it without a token so they
+        # can discover WHICH token to obtain.
+        - name: VAK-VerifyApiKeyForOperation
+          condition: proxy.pathsuffix != "/.well-known/oauth-protected-resource"
+        - name: Q-EnforcePerOperationQuota
+          condition: proxy.pathsuffix != "/.well-known/oauth-protected-resource"
+
+policies:
+  - name: VAK-VerifyApiKeyForOperation
+    type: VerifyAPIKey
+    content:
+      VerifyAPIKey:
+        metadata:
+          name: VAK-VerifyApiKeyForOperation
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: VAK-VerifyApiKeyForOperation
+        # Standard MCP client convention: bearer token in Authorization
+        # header. Clients that carry the API key elsewhere (query
+        # param, X-API-Key header) need this ref adjusted.
+        APIKey:
+          metadata:
+            ref: request.header.x-api-key
+
+  - name: Q-EnforcePerOperationQuota
+    type: Quota
+    content:
+      Quota:
+        metadata:
+          name: Q-EnforcePerOperationQuota
+          async: "false"
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: Q-EnforcePerOperationQuota
+        # Delegates quota configuration to the operation-config the
+        # authentication policy matched. The stepName MUST be the
+        # `name` attribute of the auth policy (NOT its DisplayName)
+        # AND MUST match the AFT-namespaced name that ends up in the
+        # bundle. AFT namespaces this as:
+        #   mcp-payloadops-auth-VAK-VerifyApiKeyForOperation
+        UseQuotaConfigInAPIProduct:
+          metadata:
+            stepName: mcp-payloadops-auth-VAK-VerifyApiKeyForOperation
+        Distributed:
+          _text: "true"

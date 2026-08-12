@@ -1,0 +1,46 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: aft-demo-04-add-fallback
+description: >
+  Stage 4 -- add cross-provider fallback. THE FULL AI GATEWAY.
+  Delta from Stage 3: one line in `features:` -- `llm-fallback.yaml`.
+  On primary-target 4xx/5xx, a DefaultFaultRule fires a ServiceCallout
+  to the OTHER provider with the same prompt and returns that response.
+  IMPORTANT: this template MUST be built via ./build.sh and imported
+  with `--from-bundle`, NOT `--from-template`. The shipping AFT
+  converter incorrectly wraps DefaultFaultRule steps in <Request>,
+  causing Apigee to ignore the custom fault rule at runtime (README
+  §1.1). `build.sh` compiles then post-processes the XML to strip
+  the erroneous wrapper.
+features:
+  - llm-base.yaml
+  - llm-openai-format.yaml
+  - target-vertex-gemini.yaml
+  - llm-model-armor.yaml
+  - target-openai-gpt.yaml
+  - llm-routing.yaml
+  - llm-semantic-cache.yaml
+  - llm-fallback.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/chat/completions-stage4
+  - name: MA_TEMPLATE_PATH
+    default: projects/{organization.name}/locations/us-central1/templates/apigee-aft-demo-ma
+  - name: EMBEDDINGS_LOCATION
+    default: us-central1
+  - name: EMBEDDINGS_MODEL
+    default: text-embedding-005
+  - name: THRESHOLD
+    default: "0.9"
+  - name: TTL_SECONDS
+    default: "3600"
+  - name: VECTOR_INDEX_ID
+    default: "4695642527301107712"
+  - name: VECTOR_INDEX_ENDPOINT_ID
+    default: "7837734498182627328"
+  - name: VECTOR_INDEX_ENDPOINT_SUBDOMAIN
+    default: "858999216"
+  - name: PROJECT_NUMBER
+    default: "229602924955"
+  - name: DEPLOYED_INDEX_ID
+    default: aft_demo_cache_v1

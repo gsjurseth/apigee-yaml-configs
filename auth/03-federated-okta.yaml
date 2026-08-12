@@ -1,0 +1,24 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: auth-03-federated-okta
+description: >
+  Federated JWT verification -- Okta variant. Accepts access tokens
+  from Okta's default authorization server (or any custom AS).
+
+  Try:
+    TOKEN=<obtain from Okta via ROPC, client-credentials, or authcode>
+    curl -H "Authorization: Bearer $TOKEN" \
+      "https://${APIGEE_HOSTNAME}/v1/auth-okta/get"
+
+features:
+  - auth-base.yaml
+  - federated-jwt.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/auth-okta
+  - name: ISSUER
+    default: https://your-tenant.okta.com/oauth2/default
+  - name: JWKS_URI
+    default: https://your-tenant.okta.com/oauth2/default/v1/keys
+  - name: AUDIENCE
+    default: api://default

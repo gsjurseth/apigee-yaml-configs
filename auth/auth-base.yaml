@@ -1,0 +1,26 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: auth-base
+type: feature
+description: >
+  Base skeleton for auth demo proxies. Same shape as rest-base but
+  targets a demo backend that echoes the request (so callers can see
+  which claims were forwarded). Uses `endpoints:` so downstream
+  auth features can merge PreFlow steps in via `defaultEndpoint:`.
+
+parameters:
+  - name: BASE_PATH
+    default: /v1/auth-demo
+  - name: ECHO_URL
+    default: https://postman-echo.com
+
+endpoints:
+  - name: default
+    basePath: "{BASE_PATH}"
+    routes:
+      - name: primary
+        target: echo-target
+
+targets:
+  - name: echo-target
+    url: "{ECHO_URL}"

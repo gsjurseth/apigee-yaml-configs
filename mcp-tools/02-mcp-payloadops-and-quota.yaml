@@ -1,0 +1,41 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: mcp-02-payloadops-and-quota
+description: >
+  Stage 2 -- Full MCP payload-based governance:
+    * ParsePayload extracts the operation from every JSON-RPC request.
+    * VerifyAPIKey authenticates AND matches the operation against
+      the caller's API Product's payloadOperationGroup.
+      Unregistered operations are rejected with 401.
+    * Quota enforces per-tool rate limits declared inside the API
+      Product's operationConfig (via UseQuotaConfigInAPIProduct).
+    * For `tools/list` requests, the runtime automatically filters
+      the response body to include only tools the caller is
+      authorized for (McpToolsFilterExecution).
+
+  This is the "customers can finally productize Tools (MCP) where
+  every call hits the same URL but carries different operations in
+  the body" story -- one proxy, one URL, per-tool authorization and
+  quota driven by API Product config.
+
+  Setup:
+    1. Deploy: bash deploy.sh 2
+    2. Create an API Product with payloadOperationGroup (see
+       README.md and mcp-payloadops-auth.yaml for the JSON shape).
+    3. Create a developer and app; note the app's consumer key.
+    4. Try:
+         curl -s "https://${APIGEE_HOSTNAME}/mcp" \
+           -H "Content-Type: application/json" \
+           -H "x-api-key: ${API_KEY}" \
+           -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
+                "params":{"name":"get_weather","arguments":{}}}'
+    5. Requests for tools NOT listed in the product get 401.
+    6. tools/list returns ONLY the tools your API Product allows.
+
+features:
+  - mcp-base.yaml
+  - mcp-parsepayload.yaml
+  - mcp-payloadops-auth.yaml
+parameters:
+  - name: BASE_PATH
+    default: /mcp-v2

@@ -1,0 +1,35 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: mcp-01-parsepayload-only
+description: >
+  Stage 1 -- Minimum MCP proxy with ParsePayload. Extracts the
+  operation from every JSON-RPC request and echoes it in
+  X-MCP-Operation / X-MCP-Method / X-MCP-Tool-Name response headers.
+  No auth, no quota, no product enforcement. Useful for demoing the
+  ParsePayload policy on its own and for building conditional flows
+  based on `parsepayload.<policy>.operation`.
+
+  Try (a tools/call request):
+    curl -si "https://${APIGEE_HOSTNAME}/mcp" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "jsonrpc":"2.0",
+        "id":"req-1",
+        "method":"tools/call",
+        "params":{"name":"get_weather","arguments":{"location":"SF"}}
+      }' \
+      | grep -iE "^HTTP|^x-mcp"
+
+  Expected response headers include:
+    X-MCP-Operation: tools/call/get_weather
+    X-MCP-Method:    tools/call
+    X-MCP-Tool-Name: get_weather
+
+features:
+  - mcp-base.yaml
+  - mcp-parsepayload.yaml
+parameters:
+  - name: BASE_PATH
+    # Avoid /mcp -- Apigee has a built-in MCP handler that intercepts
+    # that path. Use /v1/mcp-demo instead for these examples.
+    default: /v1/mcp-demo

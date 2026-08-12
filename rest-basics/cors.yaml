@@ -1,0 +1,96 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: cors
+type: feature
+description: >
+  CORS support for browser clients. Handles preflight OPTIONS
+  requests via a Flow that short-circuits before the target call,
+  and appends CORS headers to all responses via a PostFlow.
+
+  Parameterized origin list: pass ALLOWED_ORIGIN=*  for wide-open
+  demos or a specific origin for production.
+
+parameters:
+  - name: ALLOWED_ORIGIN
+    displayName: CORS Access-Control-Allow-Origin
+    description: Value returned in Access-Control-Allow-Origin header. Use "*" for demos.
+    default: "*"
+  - name: ALLOWED_METHODS
+    displayName: CORS Access-Control-Allow-Methods
+    default: "GET, POST, PUT, DELETE, OPTIONS"
+  - name: ALLOWED_HEADERS
+    displayName: CORS Access-Control-Allow-Headers
+    default: "Content-Type, Authorization, x-api-key"
+
+defaultEndpoint:
+  name: default
+  # Handle CORS preflight (OPTIONS) BEFORE any auth or quota so browsers
+  # can complete the preflight even without credentials. Uses a
+  # conditional Flow that fires only for OPTIONS requests, RaisesFault
+  # with a 204 + CORS headers, and short-circuits without calling the
+  # target.
+  flows:
+    - name: CORSPreflight
+      mode: Request
+      condition: request.verb == "OPTIONS"
+      steps:
+        - name: RF-CORSPreflight
+    - name: PostFlow
+      mode: Response
+      steps:
+        - name: AM-AddCORSHeaders
+
+policies:
+  - name: RF-CORSPreflight
+    type: RaiseFault
+    content:
+      RaiseFault:
+        metadata:
+          name: RF-CORSPreflight
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: RF-CORSPreflight
+        FaultResponse:
+          Set:
+            StatusCode: "204"
+            ReasonPhrase: "No Content"
+            Headers:
+              Header:
+                - metadata:
+                    name: Access-Control-Allow-Origin
+                  _text: "{ALLOWED_ORIGIN}"
+                - metadata:
+                    name: Access-Control-Allow-Methods
+                  _text: "{ALLOWED_METHODS}"
+                - metadata:
+                    name: Access-Control-Allow-Headers
+                  _text: "{ALLOWED_HEADERS}"
+                - metadata:
+                    name: Access-Control-Max-Age
+                  _text: "3600"
+        IgnoreUnresolvedVariables: "true"
+
+  - name: AM-AddCORSHeaders
+    type: AssignMessage
+    content:
+      AssignMessage:
+        metadata:
+          name: AM-AddCORSHeaders
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: AM-AddCORSHeaders
+        AssignTo:
+          metadata:
+            createNew: "false"
+            transport: http
+            type: response
+        Set:
+          Headers:
+            Header:
+              - metadata:
+                  name: Access-Control-Allow-Origin
+                _text: "{ALLOWED_ORIGIN}"
+              - metadata:
+                  name: Access-Control-Expose-Headers
+                _text: "X-RateLimit-Remaining, X-RateLimit-Reset"
+        IgnoreUnresolvedVariables: "true"

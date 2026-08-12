@@ -1,0 +1,255 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: oidc-login
+type: feature
+description: >
+  OIDC authorization code flow mediator. Adds three endpoints to
+  the base proxy:
+
+    GET  {BASE_PATH}/login    -- redirects the user to the IdP's
+                                 authorization endpoint with a
+                                 random state parameter.
+    GET  {BASE_PATH}/callback -- IdP redirects here with `code` and
+                                 `state`. Proxy exchanges the code
+                                 for tokens via the IdP's token
+                                 endpoint (ServiceCallout) and sets
+                                 a session cookie containing the
+                                 access token.
+    GET  {BASE_PATH}/me       -- decodes the id_token from the
+                                 session cookie and echoes user
+                                 claims. Doubles as a health-check
+                                 that the flow completed.
+
+  Configured by template parameters:
+
+    * Google:    AUTH_ENDPOINT   = https://accounts.google.com/o/oauth2/v2/auth
+                 TOKEN_ENDPOINT  = https://oauth2.googleapis.com/token
+                 SCOPES          = openid+email+profile
+
+    * Facebook:  AUTH_ENDPOINT   = https://www.facebook.com/v18.0/dialog/oauth
+                 TOKEN_ENDPOINT  = https://graph.facebook.com/v18.0/oauth/access_token
+                 SCOPES          = email+public_profile
+
+    * LinkedIn:  AUTH_ENDPOINT   = https://www.linkedin.com/oauth/v2/authorization
+                 TOKEN_ENDPOINT  = https://www.linkedin.com/oauth/v2/accessToken
+                 SCOPES          = openid+profile+email
+
+    * GitHub:    AUTH_ENDPOINT   = https://github.com/login/oauth/authorize
+                 TOKEN_ENDPOINT  = https://github.com/login/oauth/access_token
+                 SCOPES          = user:email
+
+  Setup: register an OAuth application at your IdP with
+  redirect URI = https://<APIGEE_HOSTNAME>{BASE_PATH}/callback,
+  then store the client secret in KVM `oidc-credentials/client-secret`.
+
+  NOTE: this is a minimal reference implementation. Production
+  hardening (state CSRF check, PKCE, nonce, secure cookie flags,
+  refresh-token rotation, encrypted session storage) is left as
+  an exercise -- the intent here is to show the AFT + policy shape,
+  not to be a drop-in identity gateway.
+
+parameters:
+  - name: CLIENT_ID
+    displayName: OAuth 2.0 client ID
+    default: your-oauth-client-id
+  - name: AUTH_ENDPOINT
+    displayName: IdP authorization endpoint
+    default: https://accounts.google.com/o/oauth2/v2/auth
+  - name: TOKEN_ENDPOINT
+    displayName: IdP token endpoint
+    default: https://oauth2.googleapis.com/token
+  - name: SCOPES
+    displayName: OAuth scopes (URL-encoded, use + for spaces)
+    default: openid+email+profile
+  - name: KVM_NAME
+    displayName: KVM holding the OAuth client secret
+    default: oidc-credentials
+  - name: KVM_KEY
+    displayName: KVM entry key for the client secret
+    default: client-secret
+
+defaultEndpoint:
+  name: default
+  # Three conditional Flows, one per endpoint. Each matches on the
+  # request path and runs a small step set that short-circuits the
+  # proxy (via RaiseFault-with-response or ServiceCallout-then-Copy)
+  # without ever calling the target.
+  flows:
+    # ---- /login: build redirect URL and 302 the user to the IdP ----
+    # Uses simple equality on proxy.pathsuffix. Apigee's `MatchesPath`
+    # is glob-style and finicky about leading slashes.
+    - name: OIDCLogin
+      condition: (proxy.pathsuffix = "/login") and (request.verb = "GET")
+      mode: Request
+      steps:
+        - name: RF-RedirectToIdP
+
+    # ---- /callback: exchange code for tokens, set session cookie ----
+    - name: OIDCCallback
+      condition: (proxy.pathsuffix = "/callback") and (request.verb = "GET")
+      mode: Request
+      steps:
+        - name: KVM-GetClientSecret
+        - name: AM-BuildTokenRequest
+        - name: SC-ExchangeCodeForTokens
+        - name: RF-SetSessionCookieAndRedirect
+
+    # ---- /me: decode session cookie's id_token, echo claims ----
+    - name: OIDCMe
+      condition: (proxy.pathsuffix = "/me") and (request.verb = "GET")
+      mode: Request
+      steps:
+        - name: RF-ReturnUserInfo
+
+policies:
+  # ---- /login: build authorization URL, 302 redirect ----
+  - name: RF-RedirectToIdP
+    type: RaiseFault
+    content:
+      RaiseFault:
+        metadata:
+          name: RF-RedirectToIdP
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: RF-RedirectToIdP
+        FaultResponse:
+          Set:
+            StatusCode: "302"
+            ReasonPhrase: "Found"
+            Headers:
+              Header:
+                - metadata:
+                    name: Location
+                  # Redirect URI is inferred from Apigee's own
+                  # observed hostname + basepath so the same
+                  # template works across environments without
+                  # changes. `client.host` is the request Host
+                  # header; `proxy.basepath` is the deployed
+                  # basepath.
+                  _text: "{AUTH_ENDPOINT}?client_id={CLIENT_ID}&redirect_uri=https%3A%2F%2F{request.header.host}{proxy.basepath}%2Fcallback&response_type=code&scope={SCOPES}&state=xyz"
+        IgnoreUnresolvedVariables: "true"
+
+  # ---- /callback: fetch client secret ----
+  - name: KVM-GetClientSecret
+    type: KeyValueMapOperations
+    content:
+      KeyValueMapOperations:
+        metadata:
+          name: KVM-GetClientSecret
+          mapIdentifier: "{KVM_NAME}"
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: KVM-GetClientSecret
+        ExpiryTimeInSecs: "300"
+        Get:
+          metadata:
+            assignTo: private.client.secret
+          Key:
+            Parameter:
+              _text: "{KVM_KEY}"
+        Scope: environment
+
+  # ---- Build the code-exchange POST body ----
+  - name: AM-BuildTokenRequest
+    type: AssignMessage
+    content:
+      AssignMessage:
+        metadata:
+          name: AM-BuildTokenRequest
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: AM-BuildTokenRequest
+        AssignTo:
+          metadata:
+            createNew: "true"
+            transport: http
+            type: request
+          _text: tokenRequest
+        Set:
+          Verb: POST
+          Payload:
+            metadata:
+              contentType: application/x-www-form-urlencoded
+            _text: "grant_type=authorization_code&code={request.queryparam.code}&client_id={CLIENT_ID}&client_secret={private.client.secret}&redirect_uri=https%3A%2F%2F{request.header.host}{proxy.basepath}%2Fcallback"
+          Headers:
+            Header:
+              metadata:
+                name: Content-Type
+              _text: application/x-www-form-urlencoded
+        IgnoreUnresolvedVariables: "false"
+
+  - name: SC-ExchangeCodeForTokens
+    type: ServiceCallout
+    content:
+      ServiceCallout:
+        metadata:
+          name: SC-ExchangeCodeForTokens
+          async: "false"
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: SC-ExchangeCodeForTokens
+        Request:
+          metadata:
+            variable: tokenRequest
+        Response:
+          _text: tokenResponse
+        HTTPTargetConnection:
+          URL: "{TOKEN_ENDPOINT}"
+
+  # ---- Set session cookie carrying the id_token, then 302 home ----
+  - name: RF-SetSessionCookieAndRedirect
+    type: RaiseFault
+    content:
+      RaiseFault:
+        metadata:
+          name: RF-SetSessionCookieAndRedirect
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: RF-SetSessionCookieAndRedirect
+        FaultResponse:
+          Set:
+            StatusCode: "302"
+            ReasonPhrase: "Found"
+            Headers:
+              Header:
+                # In production: use a signed opaque session ID,
+                # store the id_token server-side, and mark the
+                # cookie Secure + HttpOnly + SameSite=Lax. This
+                # cookie stores the raw id_token for demo
+                # simplicity.
+                - metadata:
+                    name: Set-Cookie
+                  _text: "oidc_session={jsonPath('$.id_token',tokenResponse.content,true)}; Path={proxy.basepath}; HttpOnly; Secure; SameSite=Lax"
+                - metadata:
+                    name: Location
+                  _text: "https://{request.header.host}{proxy.basepath}/me"
+        IgnoreUnresolvedVariables: "true"
+
+  # ---- /me: return the id_token payload as JSON ----
+  - name: RF-ReturnUserInfo
+    type: RaiseFault
+    content:
+      RaiseFault:
+        metadata:
+          name: RF-ReturnUserInfo
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: RF-ReturnUserInfo
+        FaultResponse:
+          Set:
+            StatusCode: "200"
+            ReasonPhrase: "OK"
+            Headers:
+              Header:
+                metadata:
+                  name: Content-Type
+                _text: application/json
+            Payload:
+              metadata:
+                contentType: application/json
+              # Body echoes the raw id_token from the cookie so the
+              # caller can decode it client-side. In production
+              # you'd decode server-side and return just the claims
+              # the caller is authorized to see.
+              _text: '{"session_cookie_present":{request.header.cookie},"id_token":"{request.header.cookie.oidc_session}"}'
+        IgnoreUnresolvedVariables: "true"

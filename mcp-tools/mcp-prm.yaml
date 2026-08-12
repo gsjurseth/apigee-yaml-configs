@@ -1,0 +1,100 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: mcp-prm
+type: feature
+description: >
+  Serves Protected Resource Metadata (RFC 9728) at
+  `{BASE_PATH}/.well-known/oauth-protected-resource` so MCP clients
+  can auto-discover which authorization server to use for OAuth 2.1
+  flows.
+
+  MCP clients (VS Code, Claude Desktop, mcp-inspector) look for this
+  endpoint when they receive a 401 with a WWW-Authenticate header
+  pointing at it, per RFC 9728 §5.1. The response is a small JSON
+  document describing:
+
+    * resource: the canonical URI of the protected resource
+    * authorization_servers: array of AS issuer URIs the client
+      should attempt to obtain a token from
+    * scopes_supported: OAuth scopes accepted by this resource
+    * bearer_methods_supported: how the token is presented (header,
+      query, body -- almost always ["header"])
+
+  Fully parameterized so the same feature works for any IdP -- swap
+  `AUTHORIZATION_SERVER_URL` between Google Identity, Entra, Okta,
+  Auth0, or any custom AS URL. For no-auth MCP demos, leave the
+  parameters at their placeholder defaults and don't ship this
+  feature.
+
+  Adds the WWW-Authenticate header advertising this metadata URI to
+  the 401 fault chain via a shared FlowHook (implemented as a
+  DefaultFaultRule in Stage 2 that appends the header).
+
+parameters:
+  - name: RESOURCE_URI
+    displayName: Canonical resource URI (as seen by the client)
+    description: >
+      The exact URL clients use to reach the MCP endpoint. Include
+      the scheme and hostname; the well-known path is appended
+      automatically. Use runtime substitution
+      https://{request.header.host}{proxy.basepath} if the host
+      varies across environments.
+    default: https://your-apigee-host.example.com/mcp
+  - name: AUTHORIZATION_SERVER_URL
+    displayName: OAuth 2.1 authorization server issuer URL
+    description: >
+      Base URL of the AS -- e.g., https://accounts.google.com,
+      https://login.microsoftonline.com/{tenant-id}/v2.0,
+      https://{tenant}.okta.com/oauth2/default,
+      https://{tenant}.auth0.com/. Clients will append
+      /.well-known/openid-configuration or
+      /.well-known/oauth-authorization-server to discover token +
+      authorization endpoints.
+    default: https://accounts.google.com
+  - name: SCOPES_SUPPORTED
+    displayName: Supported scopes (space-separated, per RFC 9728)
+    description: >
+      Space-separated OAuth scopes that this resource accepts. The
+      MCP client uses these when constructing the authorization
+      request. Common: "openid mcp:tools mcp:call".
+    default: openid mcp:tools
+
+defaultEndpoint:
+  name: default
+  # Route the well-known request BEFORE any auth policy runs --
+  # the whole point of this endpoint is to be accessible without
+  # authentication so clients can discover the AS.
+  flows:
+    - name: PRMDiscovery
+      condition: (proxy.pathsuffix = "/.well-known/oauth-protected-resource") and (request.verb = "GET")
+      mode: Request
+      steps:
+        - name: RF-ReturnPRM
+
+policies:
+  - name: RF-ReturnPRM
+    type: RaiseFault
+    content:
+      RaiseFault:
+        metadata:
+          name: RF-ReturnPRM
+          continueOnError: "false"
+          enabled: "true"
+        DisplayName: RF-ReturnPRM
+        FaultResponse:
+          Set:
+            StatusCode: "200"
+            ReasonPhrase: "OK"
+            Headers:
+              Header:
+                - metadata:
+                    name: Content-Type
+                  _text: application/json
+                - metadata:
+                    name: Cache-Control
+                  _text: "public, max-age=3600"
+            Payload:
+              metadata:
+                contentType: application/json
+              _text: '{"resource":"{RESOURCE_URI}","authorization_servers":["{AUTHORIZATION_SERVER_URL}"],"scopes_supported":["openid","mcp:tools"],"bearer_methods_supported":["header"],"resource_documentation":"https://modelcontextprotocol.io/specification/basic/authorization"}'
+        IgnoreUnresolvedVariables: "true"

@@ -1,0 +1,39 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: rest-03-cors-and-quota
+description: >
+  Stage 3 -- production-ready REST proxy skeleton. Adds:
+    * CORS preflight + response header support (for browser clients)
+    * Per-IP quota (60 req/min by default)
+  Two new features on top of stage 1. Stage 2's API key auth is NOT
+  included here so the demo works without provisioning a developer app;
+  in production stack them together (add `api-key-auth.yaml` and
+  update QUOTA_IDENTIFIER to `client_id`).
+
+  Try:
+    # Warm the quota
+    for i in $(seq 1 5); do
+      curl -si "https://${APIGEE_HOSTNAME}/v1/hello-full/get" | head -1
+    done
+
+    # Preflight -- should return 204 with CORS headers
+    curl -si -X OPTIONS "https://${APIGEE_HOSTNAME}/v1/hello-full/get" \
+      -H "Origin: https://example.com" \
+      -H "Access-Control-Request-Method: POST"
+
+    # Blast to trigger 429
+    for i in $(seq 1 70); do
+      curl -so /dev/null -w '%{http_code}\n' \
+        "https://${APIGEE_HOSTNAME}/v1/hello-full/get"
+    done | sort | uniq -c
+
+features:
+  - rest-base.yaml
+  - target-httpbin.yaml
+  - cors.yaml
+  - quota.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v1/hello-full
+  - name: QUOTA_LIMIT
+    default: "60"
