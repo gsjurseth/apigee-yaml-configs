@@ -1,0 +1,33 @@
+name: bigquery-base
+displayName: BigQuery Data Product
+type: feature
+description: Turn any Google BigQuery table or query into a fully-featured API product.
+documentation: |-
+  ## Prerequisites
+  * The service account user must have BigQuery Data Viewer (roles/bigquery.dataViewer) rights to read the data.
+gateway: apigee
+schemaVersion: 1.0.0
+categories:
+  - data
+parameters:
+  - name: BASE_PATH
+    default: /v1/data
+endpoints:
+  - name: bigquery
+    basePath: "{BASE_PATH}"
+    routes:
+      - name: default
+        target: bigquery
+    flows: []
+    faultRules: []
+targets:
+  - name: bigquery
+    url: https://bigquery.googleapis.com/bigquery/v2/projects/{organization.name}/queries
+    flows: []
+    faultRules: []
+    httpTargetConnection:
+      Properties: {}
+      URL: https://bigquery.googleapis.com/bigquery/v2/projects/{organization.name}/queries
+policies: []
+resources: []
+tests: []
