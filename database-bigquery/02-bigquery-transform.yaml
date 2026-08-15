@@ -1,0 +1,20 @@
+gateway: apigee
+schemaVersion: 1.0.0
+name: 02-bigquery-api
+type: template
+description: API template for 02-bigquery-api
+features:
+  - bigquery-data-base.yaml
+  - bigquery-data-path-response.yaml
+parameters:
+  - name: BASE_PATH
+    default: /v2/data
+endpoints:
+  - name: bigquery
+    basePath: "{BASE_PATH}"
+    routes:
+      - name: default
+        target: bigquery
+targets:
+  - name: bigquery
+    url: https://bigquery.googleapis.com/bigquery/v2/projects/{organization.name}/queries

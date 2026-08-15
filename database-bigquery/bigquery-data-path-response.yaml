@@ -1,0 +1,300 @@
+name: bigquery-data-response
+displayName: BigQuery Data Product
+type: feature
+description: Turn any Google BigQuery table or query into a fully-featured API product.
+documentation: |-
+  ## Prerequisites
+  * The service account user must have BigQuery Data Viewer (roles/bigquery.dataViewer) rights to read the data.
+gateway: apigee
+schemaVersion: 1.0.0
+categories:
+  - data
+parameters:
+  - name: BASE_PATH
+    default: /v2/data
+endpoints:
+  - name: bigquery
+    basePath: "{BASE_PATH}"
+    routes:
+      - name: default
+        target: bigquery
+    flows:
+      - name: PreFlow
+        mode: Request
+        steps:
+          - name: EV-ExtractName
+          - name: KVM-GetVariables
+          - name: KVM-GetVariables
+    faultRules: []
+targets:
+  - name: bigquery
+    url: https://bigquery.googleapis.com/bigquery/v2/projects/{organization.name}/queries
+    flows:
+      - name: PreFlow
+        mode: Request
+        steps:
+          - name: JS-RunPreTarget-Script
+      - name: PostFlow
+        mode: Response
+        steps:
+          - name: JS-RunPostTarget-Script
+    faultRules: []
+    httpTargetConnection:
+      Properties: {}
+      URL: https://bigquery.googleapis.com/bigquery/v2/projects/{organization.name}/queries
+policies:
+  - name: EV-ExtractName
+    type: ExtractVariables
+    content:
+      ExtractVariables:
+        metadata:
+          name: EV-ExtractName
+          enabled: "true"
+        DisplayName: EV-ExtractName
+        URIPath:
+          Pattern: /{datasetName}/{tableName}
+  - name: JS-RunPostTarget-Script
+    type: Javascript
+    content:
+      Javascript:
+        metadata:
+          name: JS-RunPostTarget-Script
+        DisplayName: JS-RunPostTarget-Script
+        Properties: {}
+        ResourceURL: jsc://bigquery_posttarget.js
+        IncludeURL: jsc://bigquery_functions.js
+  - name: JS-RunPreTarget-Script
+    type: Javascript
+    content:
+      Javascript:
+        metadata:
+          name: JS-RunPreTarget-Script
+        DisplayName: JS-RunPreTarget-Script
+        Properties: {}
+        ResourceURL: jsc://bigquery_pretarget.js
+        IncludeURL: jsc://bigquery_functions.js
+  - name: KVM-GetVariables
+    type: KeyValueMapOperations
+    content:
+      KeyValueMapOperations:
+        metadata:
+          continueOnError: "false"
+          enabled: "true"
+          name: KVM-GetVariables
+          mapIdentifier: Data-Config
+        DisplayName: KVM-GetVariables
+        Properties: {}
+        ExclusiveCache: "false"
+        ExpiryTimeInSecs: "300"
+        Get:
+          metadata:
+            assignTo: data.lookup
+            index: "1"
+          Key:
+            Parameter:
+              metadata:
+                ref: datasetName
+        Scope: environment
+resources:
+  - name: bigquery.properties
+    type: properties
+    content: |
+      ENTITY_NAME={ENTITY_NAME}
+      DATA_NAME={DATA_NAME}
+  - name: bigquery_pretarget.js
+    type: jsc
+    content: |-
+      var debug = context.getVariable("request.header.debug");
+
+      context.targetRequest.method='POST';
+      context.targetRequest.headers['Content-Type']='application/json';
+
+      var datasetName = context.getVariable("datasetName");
+      var tableName = context.getVariable("tableName");
+      var dataLookup = context.getVariable("data.lookup");
+
+      if (debug) print("BigQuery entity name: " + datasetName + "\n");
+      if (debug) print("BigQuery dataLookup name: " + dataLookup + "\n");
+
+      var query = "";
+      var table = "";
+      if (dataLookup && dataLookup.toLowerCase().includes("select "))
+        query = dataLookup;
+      else if (dataLookup)
+        table = dataLookup;
+      else
+        table = datasetName + "." + tableName;
+
+      if ((table.split(".").length - 1) == 1) {
+        // in case we don't have a prefix, add public-data
+        table = "bigquery-public-data." + table;
+      }
+
+      if (debug) {
+        print("BigQuery table input: " + table + "\n");
+        print("BigQuery query input: " + query + "\n");
+      }
+      context.setVariable("target.copy.pathsuffix", false);
+
+      var filter = "";
+      var orderBy = "";
+      var pageSize = "";
+      var pageToken = "";
+
+      for(var queryParam in request.queryParams){
+        if (queryParam == "filter") {
+            filter = context.getVariable("request.queryparam." + queryParam);
+        }
+        else if (queryParam == "orderBy") {
+            orderBy = context.getVariable("request.queryparam." + queryParam);
+        }
+        else if (queryParam == "pageSize") {
+            var pageSize =  context.getVariable("request.queryparam." + queryParam);
+            context.setVariable("bq.pageSize", pageSize);
+        }
+        else if (queryParam == "pageToken") {
+            pageToken =  context.getVariable("request.queryparam." + queryParam);
+            context.setVariable("bq.pageToken", pageToken);
+        }
+      }
+
+      var newQuery = generateQuery(query, table, filter, orderBy, pageSize, pageToken);
+
+      if (debug) print("BigQuery query: " + newQuery);
+
+      context.targetRequest.body = '' +
+        '{' +
+        '   "query": "' + newQuery + '",' +
+        '   "useLegacySql": false,' +
+        '   "maxResults": 1000' +
+        '}';
+  - name: bigquery_posttarget.js
+    type: jsc
+    content: |
+      var bqResponse = context.getVariable("response.content");
+      var pageSize = context.getVariable("bq.pageSize");
+      var pageToken = context.getVariable("bq.pageToken");
+      var entityName = context.getVariable("propertyset.bigquery.ENTITY_NAME");
+
+      var responseObject = convertResponse(JSON.parse(bqResponse), entityName, pageToken);
+
+      context.setVariable("response.content", JSON.stringify(responseObject));
+  - name: bigquery_functions.js
+    type: jsc
+    content: |-
+
+      function generateQuery(query, table, input_filter, order_by, page_size, page_token) {
+
+        if (!page_size) page_size = "10";
+
+        var filter = "";
+        var orderBy = "";
+        var pageSize = "";
+        var pageToken = "";
+
+        if (input_filter)
+          filter = "WHERE " + input_filter;
+
+        if (order_by)
+          orderBy = "ORDER BY " + order_by;
+
+        if (page_size) {
+          pageSize = "LIMIT " + page_size;
+        }
+
+        if (page_token) {
+          pageToken = "OFFSET " + parseInt(page_size) * (parseInt(page_token) - 1);
+        }
+
+        var newQuery = "";
+
+        if (table)
+          newQuery = "SELECT * FROM " + table + " %filter% %orderBy% %pageSize% %pageToken%";
+        else
+          newQuery = query;
+
+        newQuery = newQuery.replace("%filter%", filter);
+        newQuery = newQuery.replace("%orderBy%", orderBy);
+        newQuery = newQuery.replace("%pageSize%", pageSize);
+        newQuery = newQuery.replace("%pageToken%", pageToken);
+
+        return newQuery;
+      }
+
+      function convertResponse(dataResponseObject, entity_name, page_token) {
+
+        var responseObject = {};
+
+        responseObject[entity_name] = doConversionRows(dataResponseObject, dataResponseObject.schema.fields);
+
+        if (page_token) {
+          responseObject["next_page_token"] = parseInt(page_token) + 1;
+        }
+        else {
+          responseObject["next_page_token"] = 2;
+        }
+
+        return responseObject;
+      }
+
+      function doConversionRows(inputObject, fields) {
+        var result = [];
+        for (var rowKey in inputObject.rows) {
+          var row = inputObject.rows[rowKey];
+          result.push(doConversion(row, fields));
+        }
+
+        return result;
+      }
+
+      function doConversion(inputObject, fields) {
+        var result;
+        if (inputObject.f) {
+          // This is a field object, so collect properties
+          result = {};
+          for (var valueKey in inputObject.f) {
+            var value = inputObject.f[valueKey];
+            var type = fields[valueKey].type;
+            var mode = fields[valueKey].mode;
+            if (type != "RECORD") {
+              // simple value
+              result[fields[valueKey].name] = value.v;
+            }
+            else if (type === "RECORD" && mode === "REPEATED") {
+              // child array
+              result[fields[valueKey].name] = doConversion(value, fields[valueKey].fields);
+            }
+            else if (type === "RECORD") {
+              // child object
+              result[fields[valueKey].name] = doConversion(value, fields[valueKey].fields);
+            }
+          }
+        }
+        else if (inputObject.v) {
+          // This is a value (or a sub-object)
+          if (Array.isArray(inputObject.v)) {
+            // This is an array
+            result = [];
+            for (var valueKey in inputObject.v) {
+              var value = inputObject.v[valueKey];
+              // var type = fields[valueKey].type;
+              // var mode = fields[valueKey].mode;
+
+              result = result.concat(doConversion(value, fields));
+            }
+          }
+          else {
+            // This is an object
+            result = doConversion(inputObject.v, fields);
+          }
+        }
+
+        return result;
+      }
+
+      // this is to only export the function if in node
+      if (typeof exports !== 'undefined') {
+        exports.generateQuery = generateQuery;
+        exports.convertResponse = convertResponse;
+      }
+tests: []
