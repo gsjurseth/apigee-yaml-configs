@@ -17,7 +17,7 @@ parameters:
     description: >
       Fully-qualified resource path of the Model Armor template.
       Format: projects/{project}/locations/{location}/templates/{id}
-    default: projects/{organization.name}/locations/{system.region.name}/templates/apigee-aft-demo-ma
+    default: projects/{organization.name}/locations/{system.region.name}/templates/your-model-armor-template
 
 defaultEndpoint:
   name: default

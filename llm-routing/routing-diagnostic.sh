@@ -12,7 +12,7 @@
 #   * Whether the response was cached (X-Cache-Hit header, if surfaced)
 #
 # Requires:
-#   * APIGEE_HOSTNAME  (default: 35.201.66.122.nip.io)
+#   * APIGEE_HOSTNAME  (your Apigee runtime hostname; must be exported)
 #   * Stage 3 proxy deployed at /v1/chat/completions-stage3
 #
 # Usage:
@@ -21,7 +21,7 @@
 
 set -uo pipefail
 
-HOST="${APIGEE_HOSTNAME:-35.201.66.122.nip.io}"
+HOST="${APIGEE_HOSTNAME:?export APIGEE_HOSTNAME to your Apigee runtime hostname}"
 # STAGE selects which deployed proxy to test. Defaults to stage 3
 # (routing + cache, no fallback). Set STAGE=4 to exercise stage 4
 # (routing + cache + fallback), which also verifies fallback behavior

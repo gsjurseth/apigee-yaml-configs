@@ -1,8 +1,17 @@
 # llm-routing
 
+> **This example has moved.** The canonical copy now lives in
+> [`gcp-samples/apigee-template-repository`](https://github.com/gcp-samples/apigee-template-repository/tree/main/examples/ai-gateway-progressive).
+> The version here is kept for historical link continuity and will be
+> archived. Please make new contributions and file issues against the
+> gcp-samples copy.
+
 Progressive 4-stage AI Gateway example: from a minimal "hello LLM"
 proxy to a full multi-provider gateway with routing, semantic cache,
 and cross-provider fallback.
+
+Accompanies the Apigee docs tutorial "Build a complete AI gateway
+with routing, fallback, Model Armor, and semantic cache".
 
 ## Stages
 
@@ -44,8 +53,7 @@ lines in the template's `features:` block.
 
 | File | Purpose |
 |:-----|:--------|
-| `build.sh` | Compile all 4 templates to bundle zips in `/tmp` |
-| `deploy-stages-1-3.sh` | Import + deploy stages 1-3 via `--from-template` |
+| `deploy.sh` | Import + deploy all 4 stages via `--from-template` (idempotent) |
 | `routing-diagnostic.sh` | 5-test matrix exercising routing behavior |
 
 ## Routing behavior (inverted default)
@@ -63,23 +71,22 @@ work with the real OpenAI API.
 ## Deploying
 
 ```bash
-export APIGEE_ORG=geirs-spaces-demo
-export APIGEE_ENV=foo
-export GCP_PROJECT=geirs-spaces-demo
-export APIGEE_HOSTNAME=35.201.66.122.nip.io
+export APIGEE_ORG=YOUR_ORG
+export APIGEE_ENV=YOUR_ENV
+export GCP_PROJECT=YOUR_PROJECT
+export APIGEE_HOSTNAME=YOUR_HOSTNAME
 
-./build.sh
-./deploy-stages-1-3.sh    # stages 1-3 deploy cleanly via --from-template
+./deploy.sh                # deploys all four stages
+./deploy.sh 4              # or deploy a single stage
 ```
 
-Stage 4 has a known AFT compiler bug (fault-rule XML gets wrapped in
-an extra `<Request>` element) that `build.sh` post-processes. For
-Stage 4 you must use `--from-bundle=/tmp/stage04-fixed.zip`, not
-`--from-template`.
+Every stage imports with plain
+`gcloud beta apigee apis import --from-template=<STAGE>.yaml` — no
+bundle post-processing required.
 
 Requires:
 - **KVM `openai-credentials/api-key`** for stages 3-4 (OpenAI API key)
-- **Model Armor template** at `projects/{org}/locations/us-central1/templates/apigee-aft-demo-ma` for stages 2-4
+- **Model Armor template** at `projects/{org}/locations/us-central1/templates/your-model-armor-template` for stages 2-4
 - **Vertex Vector Search** index + endpoint for stages 3-4 (30-60min out-of-band deploy)
 
 ## Verifying routing

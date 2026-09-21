@@ -17,4 +17,4 @@ parameters:
   - name: BASE_PATH
     default: /v1/chat/completions-stage2
   - name: MA_TEMPLATE_PATH
-    default: projects/{organization.name}/locations/us-central1/templates/apigee-aft-demo-ma
+    default: projects/{organization.name}/locations/us-central1/templates/your-model-armor-template

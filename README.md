@@ -49,12 +49,13 @@ values.
 apigee-yaml-configs/
 ├── README.md                    <-- you are here
 ├── llm-routing/                 <-- Multi-provider AI Gateway (OpenAI + Vertex)
+│   │                                MOVED to gcp-samples/apigee-template-repository/
+│   │                                tree/main/examples/ai-gateway-progressive
 │   ├── README.md
 │   ├── llm-*.yaml               <-- feature files
 │   ├── target-*.yaml
 │   ├── 0N-*.yaml                <-- progressive templates (4 stages)
-│   ├── build.sh
-│   ├── deploy-stages-1-3.sh
+│   ├── deploy.sh                <-- imports + deploys all 4 stages via --from-template
 │   └── routing-diagnostic.sh
 ├── rest-basics/                 <-- Minimal REST proxy patterns
 │   ├── README.md
@@ -97,7 +98,8 @@ apigee-yaml-configs/
 ## Prerequisites
 
 - **Apigee X organization + environment** — the examples were tested
-  against `geirs-spaces-demo/foo` but should work on any Apigee X org.
+  end-to-end against a live Apigee X org and should work on any
+  Apigee X org.
 - **gcloud CLI** with Application Default Credentials (see auth pitfall
   below).
 - **Python 3** for the local template compilation in each `build.sh`.
